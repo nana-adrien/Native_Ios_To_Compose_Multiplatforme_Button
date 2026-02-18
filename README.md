@@ -1,36 +1,186 @@
-This is a Kotlin Multiplatform project targeting Android, iOS.
+# Kotlin Multiplatform (KMP): Native Component Integration
 
-* [/composeApp](./composeApp/src) is for code that will be shared across your Compose Multiplatform applications.
-  It contains several subfolders:
-    - [commonMain](./composeApp/src/commonMain/kotlin) is for code that’s common for all targets.
-    - Other folders are for Kotlin code that will be compiled for only the platform indicated in the folder name.
-      For example, if you want to use Apple’s CoreCrypto for the iOS part of your Kotlin app,
-      the [iosMain](./composeApp/src/iosMain/kotlin) folder would be the right place for such calls.
-      Similarly, if you want to edit the Desktop (JVM) specific part, the [jvmMain](./composeApp/src/jvmMain/kotlin)
-      folder is the appropriate location.
+This tutorial details the methodology for encapsulating native UI components (SwiftUI for iOS and Jetpack Compose for Android) within a shared interface using Compose Multiplatform.
 
-* [/iosApp](./iosApp/iosApp) contains iOS applications. Even if you’re sharing your UI with Compose Multiplatform,
-  you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.
+📋 Prerequisites
 
-### Build and Run Android Application
-
-To build and run the development version of the Android app, use the run configuration from the run widget
-in your IDE’s toolbar or build it directly from the terminal:
-
-- on macOS/Linux
-  ```shell
-  ./gradlew :composeApp:assembleDebug
-  ```
-- on Windows
-  ```shell
-  .\gradlew.bat :composeApp:assembleDebug
-  ```
-
-### Build and Run iOS Application
-
-To build and run the development version of the iOS app, use the run configuration from the run widget
-in your IDE’s toolbar or open the [/iosApp](./iosApp) directory in Xcode and run it from there.
+- iOS environment: macOS with Xcode installed.
+- Android environment: Android Studio with the Android SDK up to date.
+- Project structure: a standard KMP project with `composeApp` and `iosApp` modules.
 
 ---
 
-Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html)…
+## 1. Contract Definition (Common Main)
+
+The first step is to define the component API in the shared code using the `expect` keyword. This lets you use the component in `App.kt` without worrying about platform-specific implementation details.
+
+File: `composeApp/src/commonMain/.../NativeButton.kt`
+
+```kotlin
+@Composable
+expect fun NativeButton(
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+)
+```
+
+---
+
+## 2. Platform Implementations (Actual)
+
+### 🤖 Android: Direct usage
+
+On Android, you can use Material 3 components or an `AndroidView` depending on your needs.
+
+File: `composeApp/src/androidMain/.../NativeButton.android.kt`
+
+```kotlin
+@Composable
+actual fun NativeButton(modifier: Modifier, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        modifier = modifier,
+    ) {
+        Text(text = "Android Native Button")
+    }
+}
+```
+
+---
+
+### 🍎 iOS: The UIKit / SwiftUI bridge
+
+For iOS, we use Compose ↔ UIKit interop (via `UIKitViewController`) and we rely on a factory to keep a clean separation between Compose and native view creation.
+
+File: `composeApp/src/iosMain/.../NativeButton.ios.kt`
+
+```kotlin
+@Composable
+actual fun NativeButton(modifier: Modifier, onClick: () -> Unit) {
+    val factory = LocalNativeViewFactory.current
+    UIKitViewController(
+        factory = {
+            factory.createButtonView(label = "iOS Native Button", onClick = onClick)
+        },
+        modifier = modifier.width(300.dp).height(48.dp),
+    )
+}
+```
+
+---
+
+## 3. Injection Architecture (iOS)
+
+To avoid tight coupling, define a factory interface in Kotlin that the Swift project will implement.
+
+File: `composeApp/src/iosMain/.../NativeViewFactory.kt`
+
+```kotlin
+interface NativeViewFactory {
+    fun createButtonView(label: String, onClick: () -> Unit): UIViewController
+}
+
+val LocalNativeViewFactory = staticCompositionLocalOf<NativeViewFactory> {
+    error("NativeViewFactory not provided")
+}
+```
+
+Entry point ViewController:
+
+File: `composeApp/src/iosMain/.../MainViewController.kt`
+
+```kotlin
+fun MainViewController(nativeViewFactory: NativeViewFactory) = ComposeUIViewController {
+    CompositionLocalProvider(LocalNativeViewFactory provides nativeViewFactory) {
+        App()
+    }
+}
+```
+
+---
+
+## 4. Native SwiftUI Implementation (`iosApp`)
+
+Here we create the actual SwiftUI component and wrap it for Kotlin by returning a `UIViewController`.
+
+File: `iosApp/iosApp/NativeComponents.swift` (or `SimpleIOSButton.swift` in this project)
+
+```swift
+import SwiftUI
+import ComposeApp
+
+class IOSNativeViewFactory: NativeViewFactory {
+    static let shared = IOSNativeViewFactory()
+
+    func createButtonView(label: String, onClick: @escaping () -> Void) -> UIViewController {
+        let view = SimpleSwiftUIButton(label: label, action: onClick)
+        return UIHostingController(rootView: view) // Bridge SwiftUI -> UIKit
+    }
+}
+
+struct SimpleSwiftUIButton: View {
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(label).bold().frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+    }
+}
+```
+
+---
+
+## 5. Usage in the Application
+
+The `NativeButton` component is now available in your shared code like any other Composable.
+
+File: `composeApp/src/commonMain/.../App.kt`
+
+```kotlin
+@Composable
+fun App() {
+    MaterialTheme {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            var counter by remember { mutableStateOf(0) }
+
+            NativeButton { counter++ }
+
+            Text("Counter: $counter")
+        }
+    }
+}
+```
+
+---
+
+## 📸 Previews
+
+Here is the iOS preview
+
+![ios_preview.png](capture/ios_preview.png)
+
+Here is the Android preview
+
+![android_preview.png](capture/android_preview.png)
+
+---
+
+## 🚀 Setup & Testing
+
+- Generate the frameworks:
+
+```bash
+./gradlew :composeApp:assembleDebug
+```
+
+- Android: Run the `composeApp` module from Android Studio.
+- iOS: Open `iosApp/iosApp.xcworkspace` in Xcode and run the project on the simulator.
+
+> Note: Using `UIHostingController` on iOS is the recommended approach to integrate complex SwiftUI views into a UIKit hierarchy, which is then consumed by Compose Multiplatform.
+
+---
+
+Would you like me to add a section about passing complex parameters (images, data objects) between Kotlin and Swift?
