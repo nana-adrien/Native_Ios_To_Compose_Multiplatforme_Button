@@ -181,6 +181,3 @@ Here is the Android preview
 
 > Note: Using `UIHostingController` on iOS is the recommended approach to integrate complex SwiftUI views into a UIKit hierarchy, which is then consumed by Compose Multiplatform.
 
----
-
-Would you like me to add a section about passing complex parameters (images, data objects) between Kotlin and Swift?
