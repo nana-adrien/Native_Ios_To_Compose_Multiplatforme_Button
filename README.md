@@ -158,13 +158,19 @@ fun App() {
 
 ## 📸 Previews
 
-Here is the iOS preview
+<div style="display:flex; flex-direction:row; gap:8px; align-items:center;">
 
-![ios_preview.png](capture/ios_preview.png)
+<figure style="margin:0; text-align:center;">
+  <figcaption style="font-size:0.95rem; color:#555;">iOS Preview</figcaption>
+  <img src="capture/ios_preview.png" alt="iOS preview" width="180" />
+</figure>
 
-Here is the Android preview
+<figure style="margin:0; text-align:center;">
+  <figcaption style="font-size:0.95rem; color:#555;">Android Preview</figcaption>
+  <img src="capture/android_preview.png" alt="Android preview" width="180" />
+</figure>
 
-![android_preview.png](capture/android_preview.png)
+</div>
 
 ---
 
@@ -180,4 +186,3 @@ Here is the Android preview
 - iOS: Open `iosApp/iosApp.xcworkspace` in Xcode and run the project on the simulator.
 
 > Note: Using `UIHostingController` on iOS is the recommended approach to integrate complex SwiftUI views into a UIKit hierarchy, which is then consumed by Compose Multiplatform.
-
